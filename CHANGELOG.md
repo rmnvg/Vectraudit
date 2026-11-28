@@ -8,6 +8,11 @@ All notable changes to Vectraudit (formerly faissight) are documented here. The 
 
 ### Added
 
+- Agent sessions (`workbench import-traces --sessions`): an agent's trace is matched to a
+  benchmark question by its task input instead of its rewritten searches, and scored on every
+  document its searches retrieved, with each search as a stage. Reads the task as
+  OpenInference, OpenLLMetry and OpenLIT record it, and merges OpenLIT's duplicate database
+  spans.
 - The README has a screenshot gallery again, captured from the running application by
   `scripts/readme_screenshots.mjs` (the FAISS debugger on the RAG demo and the workbench).
 - A 30-second demo GIF in the README and quickstart, recorded from real commands on the

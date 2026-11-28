@@ -560,6 +560,14 @@ def import_traces_command(
         bool,
         typer.Option("--latest", help="Use the most recent trace when a question has several."),
     ] = False,
+    sessions: Annotated[
+        bool,
+        typer.Option(
+            "--sessions",
+            help="Agent traces: match each trace to a question by its task input (not its "
+            "rewritten searches) and score every document its searches retrieved.",
+        ),
+    ] = False,
 ) -> None:
     """Turn traced application requests into a run file and report what traces can show.
 
@@ -578,6 +586,7 @@ def import_traces_command(
             final_span=final_span,
             stage_kinds=kinds,
             duplicates="latest" if latest else "error",
+            sessions=sessions,
         )
         run, result = import_traces(load_dataset(dataset), traces, settings, k=k, label=label)
         _write(out, run)

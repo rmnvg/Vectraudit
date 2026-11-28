@@ -752,6 +752,42 @@ What an import cannot do:
 - **Carry text.** Document content, prompts and model context stay in the trace file; the
   run keeps IDs, scores and timings, and uploads follow the usual sharing projection.
 
+### Agent sessions
+
+An agent rewrites the user's question before it searches, often several times, so its
+search queries match no benchmark question, and it has no single delivered ranking. With
+`--sessions`, each trace is read as one agent session:
+
+```bash
+vectraudit workbench import-traces benchmark.jsonl agent-spans.jsonl --sessions --id-field doc_id --out agent.run.json
+```
+
+- **Matched by the task, never by a search.** The question is the session's first user
+  message, read from where each library records a workflow's input: the root span's
+  `input.value` (OpenInference), the `workflow` span's `traceloop.entity.input`
+  (OpenLLMetry) or `gen_ai.workflow.input` (OpenLIT and the OpenTelemetry GenAI
+  conventions). A search that happens to equal another benchmark question never claims
+  it. `--query-attribute` still matches by a recorded ID instead, such as a task ID copied
+  into span metadata.
+- **Scored on what the searches found.** The session's ranking is every document its
+  searches returned, in the order the agent first retrieved each one, so recall says
+  whether the agent found the relevant documents at all. Each search is a stage of its own,
+  so the run shows which search found or missed what, and the session stage joins them.
+  `k` defaults to the most documents any session retrieved.
+- **What the model was given** is located in the recorded prompts as for any trace (model
+  context), so a document retrieved but left out of the model's next turn shows as lost
+  there.
+- **OpenLIT** records each search twice (the retrieval and a database span without
+  documents); the database spans are merged away. OpenLIT records document IDs only when
+  the documents' metadata holds one, so without it its sessions are matched but cannot be
+  scored (`document_id_missing`), and the report says so.
+- Latency is the time spent in searches, not the model's turns between them.
+
+Sessions were built and tested on public example traces from a LangGraph agent under
+OpenInference, OpenLLMetry and OpenLIT (`tests/fixtures/real_traces/agent_*.json`), one
+framework and one agent design. Other frameworks may record a task input differently; the
+report's `agent sessions` line says how many traces had one.
+
 ### Model context: what reached the model
 
 Retrieval can find the right document and the model can still never see it: context
