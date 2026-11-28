@@ -22,7 +22,7 @@ vectraudit serve ./faiss_index                     # a LangChain or LlamaIndex F
 builds IVF-Flat, IVF-PQ and HNSW indexes. Type a question and see which true neighbours
 the index missed, and why.
 
-![Query explorer: recall 0.40 at nprobe 4, five neighbours missed because their cells weren't probed, one lost to quantization; nprobe 25 would find them all](screenshots/query-explorer.png)
+![Query explorer: recall 0.60 at nprobe 4; three true neighbours missed because their cells were not probed, one lost to quantization; nprobe 12 finds them all](screenshots/query-explorer.png)
 
 | View | What it shows |
 |---|---|
@@ -41,7 +41,7 @@ the index missed, and why.
 
 <table>
 <tr>
-<td><img alt="Tuner: no nprobe reaches 0.95 recall on IVF-PQ; the suggested next step explains that compression caps recall near 0.62 and to re-rank with exact distances" src="screenshots/tuner.png"></td>
+<td><img alt="Tuner: no nprobe reaches 0.95 recall on IVF-PQ; the suggested next step explains that compression caps recall near 0.65 and to re-rank with exact distances" src="screenshots/tuner.png"></td>
 <td><img alt="Animated HNSW search: greedy descent through the upper layers, then candidate expansion on level 0" src="screenshots/hnsw-search.png"></td>
 </tr>
 <tr>
