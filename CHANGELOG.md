@@ -6,6 +6,12 @@ All notable changes to Vectraudit (formerly faissight) are documented here. The 
 
 ## [Unreleased]
 
+### Added
+
+- A 30-second demo GIF in the README and quickstart, recorded from real commands on the
+  SciFact quickstart project: a lower nprobe fails the check, the report says why, and a
+  higher one passes. `examples/demo/make_demo_gif.py` regenerates it.
+
 ## [0.3.0] - 2026-11-28
 
 The first public release, on GitHub releases and PyPI. 0.1.0 and 0.2.0 were changelog

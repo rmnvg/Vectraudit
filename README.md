@@ -23,7 +23,7 @@ vectraudit check baseline.json candidate.json --policy retrieval/policy.json --h
 builds an index from a public benchmark, catches a search setting that quietly drops
 nDCG@10 from 0.63 to 0.56, and puts the same check on your pull requests.
 
-![A failing release check: the verdict, the rules it broke and a verified diagnosis](https://raw.githubusercontent.com/rmnvg/Vectraudit/main/docs/screenshots/release-check-report.png)
+![A pull request cuts nprobe from 16 to 4: the check fails with nDCG@10 down 0.07, the report shows the unprobed lists that lost the neighbours, and raising nprobe to 32 passes](https://raw.githubusercontent.com/rmnvg/Vectraudit/main/docs/screenshots/demo.gif)
 
 It runs on your infrastructure and needs only read access to your vector store; nothing is
 uploaded unless you host the optional control plane
