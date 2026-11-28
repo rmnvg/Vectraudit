@@ -63,10 +63,18 @@ def test_questions_alternate_which_side_goes_first():
     assert a["usage"]["calls"] == b["usage"]["calls"] == len(DATASET)
 
 
+def mean_position(endpoint: DriftingEndpoint, side: str) -> float:
+    """How late, on average, a side's calls reached the drifting endpoint (1 = first)."""
+    positions = [i for i, (name, _) in enumerate(endpoint.calls, start=1) if name == side]
+    return sum(positions) / len(positions)
+
+
 def test_drift_lands_on_both_sides_only_when_paired():
     sequential = DriftingEndpoint()
     base = execute_pipeline(DATASET, sequential.pipeline("a"), options("A"))
     cand = execute_pipeline(DATASET, sequential.pipeline("b"), options("B"))
+    # Run second, the candidate meets an endpoint that has drifted much further.
+    assert mean_position(sequential, "b") - mean_position(sequential, "a") == len(DATASET)
     assert p50(cand) / p50(base) > 1.5  # identical pipelines look much slower when run second
 
     paired = DriftingEndpoint()
@@ -75,7 +83,10 @@ def test_drift_lands_on_both_sides_only_when_paired():
         PairedSide(paired.pipeline("a"), options("A")),
         PairedSide(paired.pipeline("b"), options("B")),
     )
-    assert 0.8 < p50(pb) / p50(pa) < 1.25
+    # Interleaved, both sides meet the same drift: at most half a call apart on average.
+    assert abs(mean_position(paired, "a") - mean_position(paired, "b")) <= 0.5
+    # Measured latency agrees, with room for scheduler noise on a busy test runner.
+    assert 0.67 < p50(pb) / p50(pa) < 1.5
 
 
 def test_comparisons_and_reports_say_latency_was_paired():

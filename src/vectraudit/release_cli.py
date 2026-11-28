@@ -597,10 +597,11 @@ def _parse_params(values: Sequence[str]) -> dict[str, ParamValue]:
 def _embedder(model: str | None, normalize: bool) -> TextEmbedder | None:
     if model is None:
         return None
-    from vectraudit.core.embed import EmbedderUnavailableError, sentence_transformer_embedder
+    from vectraudit.core.embed import EmbedderUnavailableError, text_embedder
 
     try:
-        embed = sentence_transformer_embedder(model, normalize=normalize)
+        # Records search FAISS in this process, so the model may run beside it (macOS).
+        embed = text_embedder(model, normalize=normalize)
     except EmbedderUnavailableError as e:
         raise _fail(str(e), e.hint) from e
 

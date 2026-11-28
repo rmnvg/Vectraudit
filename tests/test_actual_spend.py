@@ -180,8 +180,28 @@ def test_cli_run_optimize_and_monitor_report_usage_beside_the_plan(tmp_path):
 
     base = next((tmp_path / "runs").glob("*.run.json"))
     history = tmp_path / "history"
+    # Usage reporting is under test, not speed: rises under a second are not judged here.
+    steady = tmp_path / "policy.json"
+    steady.write_text(
+        json.dumps(
+            {
+                "metrics": {"ndcg": {"max_drop": 0.02}},
+                "latency": {"p95_max_increase_pct": 50, "min_increase_ms": 1000},
+            }
+        )
+    )
     monitored = runner.invoke(
-        app, ["workbench", "monitor", str(path), str(base), "--history", str(history)]
+        app,
+        [
+            "workbench",
+            "monitor",
+            str(path),
+            str(base),
+            "--history",
+            str(history),
+            "--policy",
+            str(steady),
+        ],
     )
     lines = monitored.output.strip().splitlines()
     assert lines[-2].startswith("Usage: 10 calls (planned 10)")

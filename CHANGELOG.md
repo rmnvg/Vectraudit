@@ -13,9 +13,18 @@ All notable changes to Vectraudit (formerly faissight) are documented here. The 
   document its searches retrieved, with each search as a stage. Reads the task as
   OpenInference, OpenLLMetry and OpenLIT record it, and merges OpenLIT's duplicate database
   spans.
+- The README has a screenshot gallery again, captured from the running application by
+  `scripts/readme_screenshots.mjs` (the FAISS debugger on the RAG demo and the workbench).
 - A 30-second demo GIF in the README and quickstart, recorded from real commands on the
   SciFact quickstart project: a lower nprobe fails the check, the report says why, and a
   higher one passes. `examples/demo/make_demo_gif.py` regenerates it.
+
+### Fixed
+
+- `vectraudit demo`, `serve --embedder` and `launch(..., embedder=...)` crashed on macOS soon
+  after starting (`OMP: Error #15`, SIGABRT): FAISS and PyTorch each ship an OpenMP runtime,
+  and the text embedder loading beside a FAISS index aborted the process. On macOS the
+  embedder now runs in a child process that never loads FAISS; `record --embedder` too.
 
 ## [0.3.0] - 2026-11-28
 

@@ -100,6 +100,30 @@ rest:
 
 ![Workbench run view: summary, the component scoreboard and stage evidence for one question](https://raw.githubusercontent.com/rmnvg/Vectraudit/main/docs/screenshots/workbench.png)
 
+## Screenshots
+
+Captured from the running application (`node scripts/readme_screenshots.mjs`): the FAISS
+debugger on the RAG demo (`vectraudit demo`) and the retrieval workbench.
+
+<table>
+<tr>
+<td><img alt="Query explorer: recall 0.60 at nprobe 4; three true neighbours missed because their cells were not probed, one lost to quantization; nprobe 12 finds them all" src="https://raw.githubusercontent.com/rmnvg/Vectraudit/main/docs/screenshots/query-explorer.png"></td>
+<td><img alt="Tuner: no nprobe reaches recall 0.95 on this IVF-PQ index; the next step explains that compression caps recall near 0.65 and to re-rank with exact distances" src="https://raw.githubusercontent.com/rmnvg/Vectraudit/main/docs/screenshots/tuner.png"></td>
+</tr>
+<tr>
+<td><img alt="Retrieval workbench: the guided workflow from connecting a pipeline to comparing a fix" src="https://raw.githubusercontent.com/rmnvg/Vectraudit/main/docs/screenshots/workbench-home.png"></td>
+<td><img alt="Component scoreboard: where questions first lost their evidence, with 95% intervals" src="https://raw.githubusercontent.com/rmnvg/Vectraudit/main/docs/screenshots/component-scoreboard.png"></td>
+</tr>
+<tr>
+<td><img alt="Quantization: 32x compression, near-pair distance fidelity 0.922 and the reconstruction error distribution" src="https://raw.githubusercontent.com/rmnvg/Vectraudit/main/docs/screenshots/quantization.png"></td>
+<td><img alt="Checks tab: a label audit, an embedding drift report and a failed poisoning check" src="https://raw.githubusercontent.com/rmnvg/Vectraudit/main/docs/screenshots/checks.png"></td>
+</tr>
+<tr>
+<td><img alt="Corpus atlas: a map of 20,000 documents with a coverage hypothesis" src="https://raw.githubusercontent.com/rmnvg/Vectraudit/main/docs/screenshots/atlas.png"></td>
+<td><img alt="Animated HNSW search: greedy descent through the upper layers, then expansion on level 0" src="https://raw.githubusercontent.com/rmnvg/Vectraudit/main/docs/screenshots/hnsw-search.png"></td>
+</tr>
+</table>
+
 ## Documentation
 
 The [documentation index](https://github.com/rmnvg/Vectraudit/blob/main/docs/README.md) lists
