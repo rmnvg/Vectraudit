@@ -1,6 +1,6 @@
 [project]
 name = "vectraudit"
-version = "0.1.0"
+version = "0.3.0"
 description = "Retrieval evaluation and release checks for RAG and search, with a FAISS index debugger."
 readme = "README.md"
 license = "Apache-2.0"
@@ -52,6 +52,7 @@ dev = [
     "pre-commit>=3.5",
     "httpx>=0.27",
     "langchain-core>=0.3",
+    "pytest-xdist>=3.6",
 ]
 
 [project.scripts]
@@ -132,3 +133,8 @@ markers = ["slow: needs heavy optional deps (e.g. UMAP/numba); CI runs them with
 [tool.coverage.run]
 source = ["vectraudit"]
 branch = true
+
+[dependency-groups]
+docs = [
+    "mkdocs-material>=9.6",
+]

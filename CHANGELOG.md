@@ -6,6 +6,111 @@ All notable changes to Vectraudit (formerly faissight) are documented here. The 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-28
+
+The first public release, on GitHub releases and PyPI. 0.1.0 and 0.2.0 were changelog
+milestones that were never published, so everything in their sections ships for the first
+time here; the lists below are the changes since 0.2.0.
+
+### Highlights
+
+- **Release checks for retrieval.** `vectraudit init`, `record` and `check` give a pass,
+  fail, error or not-comparable verdict for a candidate against a baseline on the same
+  labelled questions, under a versioned release policy with paired significance tests,
+  cohort rules and critical questions. Results go to a GitHub check, a pull request comment
+  and an HTML report, and `check --bundle` / `vectraudit verify` keep evidence an auditor
+  can re-check offline.
+- **Eight backends**, read-only: FAISS, Qdrant, pgvector, Pinecone, Weaviate,
+  Elasticsearch, OpenSearch and Chroma. `vectraudit tune` finds the cheapest search setting
+  that reaches a recall target on any of them.
+- **Retrieval workbench** (`vectraudit workbench serve`): tests the whole pipeline (query
+  rewriting, hybrid retrieval, fusion, filters, rerankers and permissions), explains where a
+  question's documents were lost, and validates fixes on held-out questions.
+- **Imports, not lock-in:** traces from OpenInference, OpenLLMetry and OpenLIT spans, or
+  pulled from Langfuse, LangSmith, Phoenix and OpenObserve; labels and runs from TREC, BEIR,
+  MTEB, RAGAS and RAGChecker.
+- **Safety checks:** permission and tenant assertions, cache-leak probes, poisoning and
+  prompt-injection scans of the corpus.
+- **Self-hosted control plane** (`vectraudit[cloud]`) for pinned baselines, history and
+  hosted pull request checks.
+- **Start in 10 minutes:** the [quickstart](docs/quickstart.md) turns a pull request red
+  then green on a public benchmark, and `deploy/cloud/start.sh` brings up the self-hosted
+  control plane in one command, with a rehearsed backup, restore and rollback.
+- **FAISS in depth:** the index debugger reads LangChain and LlamaIndex FAISS folders and IVF
+  PQ FastScan indexes, and explains every missed neighbour.
+- **Documentation** as a [site](https://rmnvg.github.io/Vectraudit/) and in `docs/`, including
+  [security and data handling](docs/security.md).
+- **Open source** under the Apache License 2.0. Install with `pip install vectraudit`, or
+  download the wheel and its `SHA256SUMS` from the GitHub release.
+
+### Added
+
+- A documentation site built from `docs/` with MkDocs Material (`mkdocs.yml`), with search,
+  a navigation that follows the docs index and light and dark themes. CI builds it in strict
+  mode on documentation changes and publishes it to GitHub Pages from `main`.
+- Evidence bundles reach reviewers without a local `check`: every hosted check has one
+  (the **Evidence bundle** link on its page, `GET .../checks/{id}/bundle`, or
+  `vectraudit cloud bundle CHECK_ID`), built from the run projections the service holds and
+  decided under the policy of the time, and the generated `retrieval-check` action writes
+  one on every pull request and names it with its manifest SHA-256 in the summary and
+  comment (`check --bundle-url` links it). The deployment rehearsal verifies a hosted
+  check's bundle before and after a restore.
+- One-command self-hosting: `deploy/cloud/start.sh` writes `.env` with random secrets on the
+  first run, builds and starts the control plane with Docker Compose and waits until it is
+  ready; re-running it upgrades. `deploy/cloud/rehearse.py --scratch` checks a deployment end
+  to end (workspace, uploaded run, backup, deletion, restore), and CI runs it on deployment
+  changes and before each release. The upgrade guide now covers rolling back.
+- The FAISS debugger and FAISS release checks support IVF PQ FastScan indexes
+  (`IVF...,PQ...x4fs`), which loaded with basic stats only before: list balance, probe
+  traces, miss reasons, the tuner and quantization error. The info view names a coarse
+  quantizer that is not flat, and an HNSW quantizer's efSearch.
+- `vectraudit serve FOLDER` and `info FOLDER` open a FAISS vector store saved by LangChain
+  (`save_local`) or LlamaIndex (`persist` with a `FaissVectorStore`), and show each
+  neighbour's chunk text and source from the framework's document store. LangChain's pickle
+  is read without importing LangChain, by an unpickler that refuses every class except its
+  docstore and documents.
+- A 10-minute [quickstart](docs/quickstart.md): build a FAISS index from the public SciFact
+  benchmark (`examples/quickstart/build_index.py`), catch a lower `nprobe` that drops
+  nDCG@10 from 0.63 to 0.56, and put the same check on pull requests, red then green. A test
+  runs the same steps offline.
+- Issue templates for feature requests and for backend or tool support; the bug report now
+  covers every area and backend, not only the FAISS debugger.
+
+### Fixed
+
+- Rolling back an upgrade of the control plane failed: `restore.sh` could not restore a
+  pre-upgrade backup over a database a newer migration had changed. It now drops the schema
+  and replays the dump in one transaction, refuses a damaged dump before changing anything,
+  and refuses to run while the API or webhook worker is running.
+- The Compose deployment's webhook worker was always reported unhealthy (the image's health
+  check polls the API, which the worker does not serve).
+- IVF indexes with an HNSW coarse quantizer (`IVF..._HNSW...`): probe traces, the smallest
+  nprobe reaching every neighbour, sweep probe coverage and release-check miss reasons came
+  from one full coarse search, which an HNSW quantizer answers only partly, so lists it
+  does probe at a given nprobe could be reported as never probed. They now ask the
+  quantizer at that nprobe, as FAISS does.
+
+### Changed
+
+- The README is a short landing page (pitch, install, how a release check works, the
+  tested backends, what else it does) with absolute links, so it also reads correctly on
+  PyPI. The workbench, FAISS debugger and integrations overviews moved into their guides,
+  [docs/README.md](docs/README.md) indexes every guide, and a test checks that every link
+  and heading anchor in the documentation resolves.
+- New [security and data handling](docs/security.md) page: what Vectraudit reads and
+  writes, every network call it can make and when, uploads, local servers and CI.
+- Connectors are tested against Elasticsearch 9 and OpenSearch 3 as well as 8 and 2, Weaviate
+  1.41 as well as 1.32, and PostgreSQL 18 as well as 17. The README lists the tested server
+  versions for each backend.
+- The README leads with the release check (catch retrieval regressions before they merge),
+  with the quickstart and a report screenshot; the other jobs follow under "What else it
+  does".
+
+## [0.2.0] - 2026-11-28
+
+A milestone prepared as the first public release but never tagged; its changes first
+shipped in 0.3.0.
+
 ### Changed
 
 - Vectraudit is open source under the Apache License 2.0 (`LICENSE`, `NOTICE`). Releases

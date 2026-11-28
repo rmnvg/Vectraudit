@@ -1,15 +1,80 @@
-# FAISS index debugger reference
+# FAISS index debugger
 
 The FAISS debugger (`vectraudit serve`, `vectraudit.launch`) inspects one index in depth:
 missed neighbours against exact ground truth, quantization loss, list balance, HNSW search
-traces and recall-versus-latency tuning. The [README](../README.md#faiss-index-debugger)
-gives the overview; this page holds the inputs, command-line options and measurement details.
+traces and recall-versus-latency tuning. The overview comes first; then the inputs,
+command-line options and measurement details.
+
+## Overview
+
+One of the eight backends gets a deeper tool. For FAISS users, a local UI explains what
+happens inside one index: which true neighbours the search missed and why, how much
+quantization costs, how balanced the lists are, and the cheapest setting that reaches your
+recall target.
+
+```bash
+vectraudit demo                       # builds a real RAG demo once (~1 min), opens the UI
+vectraudit serve my.index --vectors vectors.npy --meta chunks.jsonl
+vectraudit serve ./faiss_index                     # a LangChain or LlamaIndex FAISS folder
+```
+
+`vectraudit demo` downloads 12,000 public passages, embeds them with `all-MiniLM-L6-v2` and
+builds IVF-Flat, IVF-PQ and HNSW indexes. Type a question and see which true neighbours
+the index missed, and why.
+
+![Query explorer: recall 0.40 at nprobe 4, five neighbours missed because their cells weren't probed, one lost to quantization; nprobe 25 would find them all](screenshots/query-explorer.png)
+
+| View | What it shows |
+|---|---|
+| **Query explorer** | Search by text, stored id or vector. Compares with exact ground truth and gives a reason for every missed neighbour: *cell not probed*, *quantization*, *transform* (PCA/OPQ), or *ranked out*, plus the smallest nprobe that finds them all. |
+| **Tuner** | Recall@k and latency across nprobe or efSearch, the cheapest value for your target recall, the worst queries, and suggested next steps backed by the measurements. On the command line, `sweep --batch` adds batch throughput, kept apart from single-query latency. |
+| **Compare** | Two indexes over the same vectors on identical queries: recall with intervals, mean/p95 latency, serialized size, and which queries' neighbours changed. |
+| **HNSW graph** | The layers of an HNSW graph and an animated, step-by-step replay of the search. |
+| **Quantization** | How far PQ/SQ codes are from your raw vectors and how much they distort near-neighbour distances. |
+| **Overview** | Inverted-list sizes and imbalance, with a **Diagnose my index** guide. |
+| **Cluster map** | Stored vectors projected with PCA or UMAP (2D/3D), with IVF centroids. |
+| **Relevance** | Recall, MRR and nDCG@k from labelled judgements, before and after exact reranking. |
+| **Run history** | Saved sweeps, comparisons and evaluations kept across restarts. |
+
+<details>
+<summary>More screenshots and supported index types</summary>
+
+<table>
+<tr>
+<td><img alt="Tuner: no nprobe reaches 0.95 recall on IVF-PQ; the suggested next step explains that compression caps recall near 0.62 and to re-rank with exact distances" src="screenshots/tuner.png"></td>
+<td><img alt="Animated HNSW search: greedy descent through the upper layers, then candidate expansion on level 0" src="screenshots/hnsw-search.png"></td>
+</tr>
+<tr>
+<td><img alt="Quantization: PQ error, compression and distance fidelity" src="screenshots/quantization.png"></td>
+<td><img alt="Cluster map with one inverted list selected" src="screenshots/cluster-map.png"></td>
+</tr>
+</table>
+
+| Index | Support |
+|---|---|
+| `IndexFlat` (L2 / IP) | search, map, ground truth |
+| `IndexIVFFlat`, `IndexIVFPQ`, `IndexIVFPQFastScan`, `IndexIVFScalarQuantizer` | everything: list balance, probe trace, miss reasons, tuner, quantization |
+| IVF with an HNSW coarse quantizer (`IVF65536_HNSW32,...`) | the same; probing is replayed with the quantizer's own approximate search at each nprobe |
+| `IndexHNSWFlat`, `IndexHNSWSQ`/`PQ` | graph view, search trace, tuner (efSearch), quantization for SQ/PQ storage |
+| Wrappers: `IndexIDMap`/`IDMap2`, `IndexPreTransform` (PCA, OPQ), `IndexRefine` | unwrapped transparently; ids stay yours |
+| Binary, GPU, additive-quantizer FastScan, RaBitQ, others | basic stats only (convert GPU indexes with `faiss.index_gpu_to_cpu`) |
+
+</details>
+
+From Python or Jupyter (JupyterLab, VS Code notebooks and Colab; see [Jupyter notes](jupyter.md)):
+
+```python
+import vectraudit
+
+viewer = vectraudit.launch(index, vectors=xb, metadata=chunks)  # any faiss.Index
+report = viewer.session.query(id=42, k=10, nprobe=4)
+report.recall, report.ivf_trace.min_nprobe_for_all
 
 ## Inputs
 
 | Input | Required | Formats | Used for |
 |---|---|---|---|
-| FAISS index | yes | index file or in-memory `faiss.Index` | everything |
+| FAISS index | yes | index file, in-memory `faiss.Index`, or a LangChain / LlamaIndex folder (below) | everything |
 | Raw vectors | recommended | `.npy` float32, n × d (row *i* = id *i*, or use `--ids`) | exact ground truth, quantization error |
 | Ids | optional | `.npy` int64 | when row order isn't the id |
 | Metadata | optional | `.jsonl` / `.csv` / `.parquet` with an `id` column (plus e.g. `text`, `title`) | reading results as text |
@@ -18,6 +83,30 @@ gives the overview; this page holds the inputs, command-line options and measure
 
 Without raw vectors, vectraudit reconstructs them from the index; the UI then warns that
 ground truth is computed on reconstructed vectors, so PQ/SQ error isn't measured.
+
+### LangChain and LlamaIndex folders
+
+Pass the folder a framework saved, and its document store becomes the metadata: each
+result shows its chunk's text and source.
+
+```bash
+vectraudit serve ./faiss_index      # LangChain: FAISS.save_local("faiss_index")
+vectraudit serve ./storage          # LlamaIndex: storage_context.persist("storage") with a FaissVectorStore
+vectraudit info ./faiss_index       # the index, plus the framework and its metadata columns
+```
+
+| Framework | Files read | Metadata columns |
+|---|---|---|
+| LangChain | `index.faiss` and `index.pkl` (another name if `save_local` was given one) | `text` (the page content), `docstore_id`, and each key of the document's `metadata` |
+| LlamaIndex | `default__vector_store.json` (a FAISS file despite its name), `docstore.json`, `index_store.json` | `text`, `docstore_id` (the node id), `ref_doc_id` (its source document), and each key of the node's `metadata` |
+
+LangChain stores its documents as a Python pickle, and loading a pickle can run any code
+it names. Vectraudit reads it with an unpickler that rebuilds only LangChain's
+`InMemoryDocstore` and `Document`, as plain data, without importing LangChain, and refuses
+any other class, so a tampered `index.pkl` fails with an error instead of running. A
+metadata key named like a built-in column (`text`, `id`) is kept as `metadata_text`. Pass
+`--meta` to use your own metadata instead of the store's. The ids the debugger shows are
+FAISS row numbers; `docstore_id` links each one back to the framework's document.
 
 ## Labelled relevance and reranking
 

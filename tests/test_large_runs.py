@@ -335,7 +335,7 @@ def test_runs_summary_and_table_commands(tmp_path):
     assert report["format"] == "vectraudit.run_header"
     failed = cli.invoke(app, ["runs", "summary", str(good), str(bad)])
     assert failed.exit_code == 1
-    assert "duplicate query_id" in failed.output
+    assert "duplicate query_id" in " ".join(failed.output.split())  # rich wraps long paths
     table = tmp_path / "runs.csv"
     result = cli.invoke(app, ["runs", "table", str(good), "--out", str(table)])
     assert result.exit_code == 0, result.output
