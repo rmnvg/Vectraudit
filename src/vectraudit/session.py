@@ -26,7 +26,7 @@ from vectraudit.core.embed import (
     Embedder,
     EmbedderUnavailableError,
     looks_normalized,
-    sentence_transformer_embedder,
+    text_embedder,
 )
 from vectraudit.core.frameworks import SavedStore, SavedStoreError, open_saved_store
 from vectraudit.core.history import RunHistory
@@ -471,9 +471,7 @@ class Session:
         model = self._embedder_model
         return self.jobs.get_or_start(
             ("embedder", model),
-            lambda progress: sentence_transformer_embedder(
-                model, normalize=self._should_normalize_text()
-            ),
+            lambda progress: text_embedder(model, normalize=self._should_normalize_text()),
         )
 
     def get_embedder(self) -> Embedder | None:
@@ -486,7 +484,7 @@ class Session:
         # through embedder_job keeps reporting the failure instead).
         return self.jobs.run_sync(
             ("embedder", self._embedder_model),
-            lambda progress: sentence_transformer_embedder(
+            lambda progress: text_embedder(
                 self._embedder_model or "", normalize=self._should_normalize_text()
             ),
             retry=True,
