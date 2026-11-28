@@ -35,6 +35,7 @@ import hashlib
 import itertools
 import json
 import math
+import re
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -100,6 +101,9 @@ class Settings:
     """Stage kind per retriever span name (``{"bm25": "keyword"}``); default ``custom``."""
     duplicates: Duplicates = "error"
     """Several traces for one question: fail that question, or use the latest trace."""
+    sessions: bool = False
+    """Each trace is an agent session: matched by its task input (never by a search query,
+    which an agent rewrites), and scored on everything its searches retrieved."""
 
     def __post_init__(self) -> None:
         for name, kind in self.stage_kinds.items():
@@ -110,6 +114,11 @@ class Settings:
                 )
         if self.duplicates not in ("error", "latest"):
             raise TraceImportError("duplicates must be 'error' or 'latest'")
+        if self.sessions and self.final_span is not None:
+            raise TraceImportError(
+                "--final-span and --sessions do not combine: a session is scored on every "
+                "search's output"
+            )
 
 
 # --- reading -----------------------------------------------------------------------------
@@ -376,6 +385,9 @@ class TraceView:
     """Normalized text of every recorded LLM input message; memory only, never written."""
     prompts: frozenset[tuple[str, str]] = frozenset()
     """``(name, version)`` of each managed prompt the trace recorded; never the template."""
+    task_texts: list[str] = field(default_factory=list)
+    """The task the trace was given (an agent's first user message), from its root span or
+    workflow input; empty when no recognised task input was recorded."""
 
 
 def _documents(
@@ -510,6 +522,84 @@ def span_prompts(span: Span) -> set[tuple[str, str]]:
     return found
 
 
+# --- agent sessions: the task a trace was given -------------------------------------------
+
+# LangChain message reprs as OpenLIT records them: content='...' or content="..."
+_REPR_CONTENT = re.compile(r"""content=(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")""")
+_USER_ROLES = ("user", "human")
+
+
+def _message_text(message: Any) -> str | None:
+    """The text of one user message in the shapes the instrumentation libraries record."""
+    if isinstance(message, str):
+        found = _REPR_CONTENT.match(message.strip())
+        if found:
+            text = found.group(1) if found.group(1) is not None else found.group(2)
+            return text.encode().decode("unicode_escape") if "\\" in text else text
+        return message.strip() or None
+    if isinstance(message, (list, tuple)) and len(message) == 2:  # ["user", "text"]
+        role, text = message
+        ok = isinstance(role, str) and role.lower() in _USER_ROLES and isinstance(text, str)
+        return text if ok else None
+    if not isinstance(message, dict):
+        return None
+    if message.get("lc") == 1 and message.get("type") == "constructor":  # LangChain JSON
+        ids = message.get("id") or []
+        kwargs = message.get("kwargs") or {}
+        human = bool(ids) and str(ids[-1]) == "HumanMessage"
+        content = kwargs.get("content") if isinstance(kwargs, dict) else None
+        return content if human and isinstance(content, str) else None
+    role = message.get("role") or message.get("type")
+    content = message.get("content")
+    if isinstance(role, str) and role.lower() in _USER_ROLES and isinstance(content, str):
+        return content
+    return None
+
+
+def _task_from(value: Any) -> str | None:
+    """The first user message (or plain question) in a recorded task input."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return value.strip() or None
+    if isinstance(value, dict):
+        if "inputs" in value:  # OpenLLMetry wraps the workflow input
+            return _task_from(value["inputs"])
+        messages = value.get("messages")
+        if isinstance(messages, list):
+            return next((t for m in messages if (t := _message_text(m))), None)
+        return next((v for k in _QUERY_KEYS if isinstance(v := value.get(k), str) and v), None)
+    if isinstance(value, list):
+        return next((t for m in value if (t := _message_text(m))), None)
+    return None
+
+
+def task_texts(spans: Sequence[Span]) -> list[str]:
+    """The task a trace was given, from the first span that recorded one.
+
+    Read from each library's convention for a workflow's input: the root span's
+    ``input.value`` (OpenInference), the ``workflow`` span's ``traceloop.entity.input``
+    (OpenLLMetry) and ``gen_ai.workflow.input`` (OpenLIT, OpenTelemetry GenAI).
+    """
+    ordered = sorted(spans, key=lambda s: (s.start_ns, s.end_ns, s.span_id))
+    ids = {s.span_id for s in ordered}
+    roots = [s for s in ordered if s.parent_id is None or s.parent_id not in ids]
+    candidates: list[Any] = [r.attributes.get("input.value") for r in roots]
+    for span in ordered:
+        a = span.attributes
+        if a.get("traceloop.span.kind") == "workflow":
+            candidates.append(a.get("traceloop.entity.input"))
+        candidates.append(a.get("gen_ai.workflow.input"))
+        if span.kind == "AGENT":
+            candidates.append(a.get("input.value"))
+    for value in candidates:
+        text = _task_from(value) if value is not None else None
+        if text:
+            return [text]
+    return []
+
+
 def view_trace(spans: Sequence[Span], settings: Settings) -> TraceView:
     """Read one trace's retrieval stages, query identity and recorded capabilities."""
     ordered = sorted(spans, key=lambda s: (s.start_ns, s.end_ns, s.span_id))
@@ -592,6 +682,7 @@ def view_trace(spans: Sequence[Span], settings: Settings) -> TraceView:
         session=any("session.id" in s.attributes for s in ordered),
         user=any("user.id" in s.attributes for s in ordered),
         duplicates_dropped=dropped,
+        task_texts=task_texts(ordered) if settings.sessions else [],
     )
 
 
@@ -811,6 +902,105 @@ def trace_result(view: TraceView, settings: Settings, k: int) -> tuple[PipelineR
     return PipelineResult(hits=hits, stages=stages, coverage=coverage, context=context), latency
 
 
+SESSION_STAGE = "session (all searches)"
+
+
+def session_searches(view: TraceView) -> tuple[list[_Stage], int]:
+    """A session's searches in order, and how many OpenLIT database duplicates were merged.
+
+    OpenLIT records each search twice: a ``retrieval`` span with the documents and a
+    ``vectordb`` span with none (49.0). When a session has retrieval spans, its
+    document-less database spans are those duplicates and are left out.
+    """
+    op = "gen_ai.operation.name"
+    has_retrieval = any(s.span.attributes.get(op) == "retrieval" for s in view.stages)
+    kept, merged = [], 0
+    for stage in view.stages:
+        if (
+            has_retrieval
+            and stage.documents is None
+            and stage.span.attributes.get(op) == "vectordb"
+        ):
+            merged += 1
+            continue
+        kept.append(stage)
+    return kept, merged
+
+
+def session_result(view: TraceView, k: int) -> tuple[PipelineResult, float]:
+    """An agent session's result: every document its searches delivered, first found first.
+
+    Each search chain is a stage of its own; the session stage joins their outputs, in the
+    order the agent first retrieved each document, so recall says whether the agent's
+    searches found the relevant documents at all. Latency is the time spent in searches,
+    not the model's turns between them.
+    """
+    stages, _ = session_searches(view)
+    if not stages:
+        raise PipelineCallError("trace_no_retrieval", "the session made no searches")
+    parents = {p for st in stages for p in st.parents}
+    outputs = [st for st in stages if st.name not in parents]
+    if any(st.documents is None for st in outputs):
+        raise PipelineCallError("trace_documents_unrecorded", "a search recorded no documents")
+    if any(None in (st.documents or []) for st in outputs):
+        raise PipelineCallError("document_id_missing", "a retrieved document has no ID")
+    order: list[str] = []
+    contents: dict[str, list[str]] = {}
+    for st in outputs:
+        for doc, chunks in zip(st.documents or [], st.contents or [], strict=False):
+            assert doc is not None
+            if doc not in contents:
+                order.append(doc)
+                contents[doc] = []
+            contents[doc] += [c for c in chunks if c not in contents[doc]]
+    if len(order) > k:
+        raise PipelineCallError("too_many_hits", "the session retrieved more than k documents")
+    traces = [
+        StageTrace(
+            name=st.name,
+            kind=st.kind,  # type: ignore[arg-type]
+            parents=list(st.parents),
+            hits=[
+                Hit(id=doc, score=score)
+                for doc, score in zip(st.documents or [], st.scores, strict=True)
+                if doc is not None
+            ],
+            latency_ms=0.0 if st.derived else (st.span.end_ns - st.span.start_ns) / 1e6,
+            source="reported",
+        )
+        for st in stages
+        if st.documents is not None and None not in st.documents
+    ]
+    searches_ms = sum(t.latency_ms for t in traces)
+    traces.append(
+        StageTrace(
+            name=SESSION_STAGE,
+            kind="custom",
+            parents=[st.name for st in outputs],
+            hits=[Hit(id=doc) for doc in order],
+            latency_ms=0.0,
+            source="reported",
+        )
+    )
+    union = _Stage(
+        span=outputs[-1].span,
+        name=SESSION_STAGE,
+        kind="custom",
+        documents=list(order),
+        scores=[None] * len(order),
+        contents=[contents[d] for d in order],
+    )
+    complete = len(traces) == len(stages) + 1
+    coverage = EvidenceCoverage(
+        ranked_output="observed",
+        stage_trace="observed" if complete else "partial",
+        source_mapping="unrecorded",
+    )
+    hits = [Hit(id=doc) for doc in order]
+    context = _model_context(union, view.prompt)
+    return PipelineResult(hits=hits, stages=traces, coverage=coverage, context=context), searches_ms
+
+
 # --- the import --------------------------------------------------------------------------
 
 
@@ -838,7 +1028,9 @@ def _match(views: list[TraceView], dataset: Dataset, settings: Settings) -> _Mat
         if settings.query_attribute is not None:
             found = view.query_id if view.query_id in known else None
         else:
-            for text in view.query_texts:
+            # A session is matched by its task only: an agent's search queries are rewrites,
+            # and one that happens to equal another question must not claim it.
+            for text in view.task_texts if settings.sessions else view.query_texts:
                 candidates = texts.get(_norm(text)) or []
                 if len(candidates) == 1:
                     found = candidates[0]
@@ -871,7 +1063,10 @@ class TracePipeline:
         if len(views) > 1 and self.settings.duplicates == "error":
             raise PipelineCallError("trace_ambiguous", "several traces for this question")
         view = self.kept[request.query_id]
-        result, latency = trace_result(view, self.settings, self.k)
+        if self.settings.sessions:
+            result, latency = session_result(view, self.k)
+        else:
+            result, latency = trace_result(view, self.settings, self.k)
         self.latency[request.query_id] = latency
         self.context[request.query_id] = result.context.coverage if result.context else None
         return result
@@ -911,6 +1106,12 @@ def import_traces(
     if k is None:
         lengths = []
         for view in kept.values():
+            if settings.sessions:
+                retrieved: set[str | None] = set()
+                for stage in session_searches(view)[0]:
+                    retrieved.update(stage.documents or [])
+                lengths.append(len(retrieved - {None}))
+                continue
             try:
                 final = _final(view, settings)
             except PipelineCallError:
@@ -942,6 +1143,7 @@ def import_traces(
             "final_span": settings.final_span,
             "stage_kinds": dict(settings.stage_kinds),
             "duplicates": settings.duplicates,
+            **({"sessions": True} if settings.sessions else {}),
         },
     }
     if used:  # absent when no prompt versions were recorded, so older configs are unchanged
@@ -1035,7 +1237,13 @@ def capability_report(
         for q in dataset.queries
         if q.query_id in match.by_question
     ]
-    stage_spans = [s for v in views for s in v.stages if not s.derived]
+    # In sessions mode, OpenLIT's document-less database duplicates are not searches.
+    stage_spans = [
+        s
+        for v in views
+        for s in (session_searches(v)[0] if settings.sessions else v.stages)
+        if not s.derived
+    ]
     unrecorded = sum(1 for s in stage_spans if s.documents is None)
     missing_ids = sum(1 for s in stage_spans if s.documents is not None and None in s.documents)
     rerankers = [s for s in stage_spans if s.span.kind == "RERANKER"]
@@ -1115,6 +1323,7 @@ def capability_report(
             "document text in the prompt; answers and citations are not imported yet.",
         ),
         "prompt_versions": _prompt_capability(views, run),
+        **({"agent_sessions": _session_capability(views, match)} if settings.sessions else {}),
         "replay": _capability(
             "not_available",
             "A trace file cannot rerun the application. Register a Python or HTTP pipeline to "
@@ -1133,7 +1342,11 @@ def capability_report(
             + (
                 f" (no {settings.query_attribute} attribute with a known question ID)"
                 if settings.query_attribute
-                else " (their query text is not a benchmark question)"
+                else (
+                    " (their task input is not a benchmark question, or none was recorded)"
+                    if settings.sessions
+                    else " (their query text is not a benchmark question)"
+                )
             )
         )
     if match.ambiguous_texts and settings.query_attribute is None:
@@ -1157,13 +1370,28 @@ def capability_report(
             "benchmark": len(dataset),
             "matched": len(kept),
             "measured": measured,
-            "by": settings.query_attribute or "query text",
+            "by": settings.query_attribute or ("task input" if settings.sessions else "query text"),
             "several_traces": sum(1 for found in match.by_question.values() if len(found) > 1),
         },
         "capabilities": capabilities,
         "gaps": gaps,
         "run_id": run["run_id"],
     }
+
+
+def _session_capability(views: Sequence[TraceView], match: _Match) -> dict[str, str]:
+    counts = [len(session_searches(v)[0]) for v in views]
+    merged = sum(session_searches(v)[1] for v in views)
+    tasks = sum(1 for v in views if v.task_texts)
+    return _capability(
+        "observed" if views and tasks == len(views) else ("partial" if tasks else "missing"),
+        f"{len(views)} traces read as agent sessions; a task input was recorded in {tasks}. "
+        + (f"Searches per session: {min(counts)} to {max(counts)}. " if counts else "No searches. ")
+        + (f"{merged} OpenLIT database spans merged into their retrieval. " if merged else "")
+        + "A session is scored on the documents its searches retrieved, in the order the "
+        "agent first found them; each search is a stage of its own. Whether the model then "
+        "used a document is inferred from its recorded prompts.",
+    )
 
 
 def render_report(report: Mapping[str, Any]) -> str:
