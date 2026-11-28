@@ -7,7 +7,7 @@ change and green on a good one.
 You need Python 3.10+ and about 2 GB of disk (the embedding model brings PyTorch). The last
 step needs a GitHub account and the [`gh` CLI](https://cli.github.com/).
 
-![The HTML report for the failing change](screenshots/release-check-report.png)
+![The whole story in 30 seconds: a lower nprobe fails the check, the report says why, and a higher one passes](screenshots/demo.gif)
 
 ## 1. Install (3 minutes)
 
@@ -86,6 +86,8 @@ FAIL · 300 paired queries
   • recall dropped by 0.0950 (0.7633 → 0.6683, 95% CI of change [-0.1300, -0.0600]); the policy allows 0.0200.
   • 32 queries regressed on ndcg; the policy allows 10.
 ```
+
+![The HTML report for the failing change](screenshots/release-check-report.png)
 
 `check` exits 3. `report.html` explains why: the index now misses 17% of the neighbours exact
 search finds, and the neighbours it newly misses sit in inverted lists that were not probed.
