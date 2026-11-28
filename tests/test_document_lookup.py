@@ -39,7 +39,9 @@ def lookup(request):
             "candidates": [
                 {"name": "existing", "adapter": {"kind": "python", "target": "unused:retrieve"}}
             ],
-            "document_lookup": {"target": "customer_documents:lookup", "timeout_s": 2},
+            # Generous: starting the lookup's Python process can take seconds on a busy CI
+            # runner under coverage. The timeout test lowers it for its own case.
+            "document_lookup": {"target": "customer_documents:lookup", "timeout_s": 20},
         }
     )
     return (
@@ -130,6 +132,11 @@ def test_explicit_unavailable_status_has_no_text(lookup, status):
 )
 def test_invalid_response_exception_and_timeout_do_not_expose_content(lookup, replacement, code):
     client, _, body, module = lookup
+    if code == 504:  # the lookup sleeps 5 s; time it out after 1 s
+        manifest = client.app.state.guided.manifest
+        client.app.state.guided.manifest = manifest.model_copy(
+            update={"document_lookup": manifest.document_lookup.model_copy(update={"timeout_s": 1})}
+        )
     module.write_text("def lookup(request):\n    " + replacement + "\n")
     response = client.post("/api/guided/review-documents", json=body)
     assert response.status_code == code, response.text
