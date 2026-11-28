@@ -20,7 +20,7 @@ cd frontend && npm install && npm run build && cd ..
 ## Checks to run before opening a pull request
 
 ```bash
-uv run pytest
+uv run pytest -n auto                      # parallel (pytest-xdist); plain `uv run pytest` works too
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 cd frontend && npx tsc -p tsconfig.app.json --noEmit && npx oxlint src && npm test

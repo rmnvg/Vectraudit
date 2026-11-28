@@ -51,7 +51,14 @@ jobs:
       - name: Typecheck
         run: uv run mypy
       - name: Test
-        run: uv run pytest -m "slow or not slow" --cov=vectraudit --cov-report=term-missing
+        # Parallel across the runner's cores (pytest-xdist). Coverage is measured once, on
+        # 3.12: it is the same code on every version, and it makes a run 1.7 times slower.
+        run: |
+          if [ "${{ matrix.python-version }}" = "3.12" ]; then
+            uv run pytest -m "slow or not slow" -n auto --cov=vectraudit --cov-report=term-missing
+          else
+            uv run pytest -m "slow or not slow" -n auto
+          fi
 
   frontend:
     name: Frontend build
