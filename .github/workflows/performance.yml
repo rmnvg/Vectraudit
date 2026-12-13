@@ -25,10 +25,10 @@ jobs:
       OMP_NUM_THREADS: '1'
       OPENBLAS_NUM_THREADS: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # tags, for the default baseline
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - run: uv sync --extra faiss-cpu --locked
@@ -54,7 +54,7 @@ jobs:
         env:
           BASELINE: ${{ steps.baseline.outputs.file }}
         run: uv run python benchmarks/regression.py check current.json ${BASELINE:+--baseline "$BASELINE"}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: performance-measurements

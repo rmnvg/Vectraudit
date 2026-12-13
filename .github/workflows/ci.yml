@@ -36,8 +36,8 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 2s
           --health-timeout 5s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - name: Install
@@ -67,8 +67,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -79,7 +79,7 @@ jobs:
       - run: npx oxlint src
       - run: npm test
       - run: npm run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: static
           path: src/vectraudit/static
@@ -89,12 +89,12 @@ jobs:
     runs-on: ubuntu-latest
     needs: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
         with:
           name: static
           path: src/vectraudit/static
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv build
       - name: Wheel contains the built UI
         run: unzip -l dist/*.whl | grep -q "vectraudit/static/index.html"
@@ -108,7 +108,7 @@ jobs:
           "$RUNNER_TEMP/wheel-smoke/bin/python" -I examples/real_pipeline_case_study.py --out "$RUNNER_TEMP/reference-search"
       - name: Preserve reference search reports and reproduction inputs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: reference-search-case-study
           path: ${{ runner.temp }}/reference-search
@@ -119,12 +119,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - run: uv sync --extra faiss-cpu --extra dev --locked
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -206,14 +206,14 @@ jobs:
           VECTRAUDIT_REFERENCE_SMOKE_DIR: ${{ runner.temp }}/reference-browser
       - name: Preserve reference browser screenshots and trace
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: reference-search-browser
           path: ${{ runner.temp }}/reference-browser
           if-no-files-found: warn
       - name: Local labelling browser regression
         run: node scripts/labelling_smoke.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: playwright-traces
