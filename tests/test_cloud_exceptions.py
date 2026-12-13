@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 from tests.test_cloud_checks import pin
 from tests.test_cloud_runs import a_run, client_for, via
 from tests.test_cloud_web import sign_in
+from vectraudit import release_cli
 from vectraudit.cli import app as cli
 from vectraudit.cloud.db import transaction
 from vectraudit.cloud.models import AuditEvent, Decision, PolicyException, utcnow
@@ -225,7 +226,10 @@ def test_cli_grant_list_and_revoke(world, failing, monkeypatch):
     monkeypatch.setenv("VECTRAUDIT_CLOUD_URL", "http://testserver")
     monkeypatch.setenv("VECTRAUDIT_CLOUD_PROJECT", "acme/search")
     monkeypatch.setenv("VECTRAUDIT_CLOUD_TOKEN", world.tokens["acme_engineer"])
-    monkeypatch.setenv("COLUMNS", "250")  # keep the rule column readable in the table
+    # Keep the rule column readable in the table. Rich fixes a console's width from COLUMNS
+    # when the console is built (at import), so setting COLUMNS here would not reach it
+    # wherever COLUMNS was already set, as in some pytest-xdist workers.
+    monkeypatch.setattr(release_cli.console, "width", 250)
     runner = CliRunner()
     until = (datetime.now(timezone.utc) + timedelta(days=5)).date().isoformat()
     granted = runner.invoke(
