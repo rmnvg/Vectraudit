@@ -21,8 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v7
-      - name: Export the locked runtime dependencies (all extras, with hashes)
-        run: uv export --all-extras --no-dev --no-emit-project --format requirements-txt -q > requirements.txt
+      # `--no-dev` drops dependency groups only; `dev` is an extra, so it is left out by name.
+      - name: Export the locked runtime dependencies (all user-facing extras, with hashes)
+        run: uv export --all-extras --no-extra dev --no-dev --no-emit-project --format requirements-txt -q > requirements.txt
       - name: Audit
         run: uvx pip-audit==2.10.1 -r requirements.txt --disable-pip --require-hashes --progress-spinner off
 
