@@ -19,10 +19,11 @@ jobs:
     name: Python dependencies (pip-audit)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - name: Export the locked runtime dependencies (all extras, with hashes)
-        run: uv export --all-extras --no-dev --no-emit-project --format requirements-txt -q > requirements.txt
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      # `--no-dev` drops dependency groups only; `dev` is an extra, so it is left out by name.
+      - name: Export the locked runtime dependencies (all user-facing extras, with hashes)
+        run: uv export --all-extras --no-extra dev --no-dev --no-emit-project --format requirements-txt -q > requirements.txt
       - name: Audit
         run: uvx pip-audit==2.10.1 -r requirements.txt --disable-pip --require-hashes --progress-spinner off
 
@@ -33,8 +34,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Audit runtime dependencies

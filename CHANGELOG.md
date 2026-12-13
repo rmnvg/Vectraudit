@@ -19,6 +19,13 @@ All notable changes to Vectraudit (formerly faissight) are documented here. The 
   SciFact quickstart project: a lower nprobe fails the check, the report says why, and a
   higher one passes. `examples/demo/make_demo_gif.py` regenerates it.
 
+### Changed
+
+- The workflows `vectraudit init` and workbench release exports generate use GitHub
+  actions that run on Node.js 24 (`actions/checkout@v5`, `actions/setup-python@v6`,
+  `actions/upload-artifact@v6`), since GitHub deprecated Node.js 20 for actions. Self-hosted
+  runners need version 2.327.1 or later.
+
 ### Fixed
 
 - `vectraudit demo`, `serve --embedder` and `launch(..., embedder=...)` crashed on macOS soon

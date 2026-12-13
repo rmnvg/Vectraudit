@@ -28,11 +28,11 @@ jobs:
       # Copy the wheel's SHA-256 from the release's SHA256SUMS, then commit this pin.
       VECTRAUDIT_SHA256: "REPLACE_WITH_64_HEX_SHA256"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
