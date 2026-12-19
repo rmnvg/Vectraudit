@@ -166,7 +166,28 @@ def test_cli_monitor_uploads_alerts_once_and_resolves(world, tmp_path, monkeypat
     monkeypatch.setenv("VECTRAUDIT_CLOUD_TOKEN", world.tokens["acme_runner"])
     runner = CliRunner()
     history = tmp_path / "history"
-    args = ["workbench", "monitor", str(manifest), "cloud:main", "--history", str(history)]
+    # Alerting is under test, not speed: "bad" fails on retrieval, and on a busy CI runner
+    # (once p95 0.14 -> 3.12 ms) measured latency failed a "good" run. Rises under a
+    # second are not judged here.
+    steady = tmp_path / "policy.json"
+    steady.write_text(
+        json.dumps(
+            {
+                "metrics": {"ndcg": {"max_drop": 0.02}},
+                "latency": {"p95_max_increase_pct": 50, "min_increase_ms": 1000},
+            }
+        )
+    )
+    args = [
+        "workbench",
+        "monitor",
+        str(manifest),
+        "cloud:main",
+        "--history",
+        str(history),
+        "--policy",
+        str(steady),
+    ]
 
     verdicts, states = [], []
     for mode, code in (("good", 0), ("bad", 3), ("bad", 3), ("good", 0)):
