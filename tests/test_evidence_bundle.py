@@ -49,7 +49,13 @@ def runs(regress: bool = False):
     ]
     cand = execute_pipeline(data, hybrid_pipeline(docs), PipelineOptions(label="cand", **options))
     # These tests are about bundles, not speed: measured latency on a busy CI runner (once
-    # p95 3.3 -> 6.6 ms under coverage) must not decide the verdict.
+    # p95 3.3 -> 6.6 ms under coverage) must not decide the verdict. The per-query timings
+    # are copied too, because the sharing projection recomputes the summary from them: with
+    # the summary alone, the projected recheck could fail a latency rule the check passed.
+    timings = {q["query_id"]: q for q in base["queries"]}
+    for q in cand["queries"]:
+        q["latency_ms"] = timings[q["query_id"]]["latency_ms"]
+        q["latency_samples_ms"] = list(timings[q["query_id"]]["latency_samples_ms"])
     cand["summary"]["latency_ms"] = base["summary"]["latency_ms"]
     return base, cand
 
