@@ -95,6 +95,12 @@ def test_quickstart_catches_a_lower_nprobe_and_passes_a_full_probe(beir, monkeyp
     }
 
     assert cli("init", "--backend", "faiss") == 0
+    # The verdicts under test come from recall, not speed. These queries take about 0.05 ms,
+    # so a few pauses on a busy CI runner can lift p95 past the scaffolded 30% and 2 ms
+    # floor and fail two runs of the same index; rises under a second are not judged here.
+    scaffolded = json.loads(Path("retrieval/policy.json").read_text())
+    scaffolded["latency"]["min_increase_ms"] = 1000
+    Path("retrieval/policy.json").write_text(json.dumps(scaffolded))
     Path("retrieval/connection.json").write_text(
         json.dumps(
             {
